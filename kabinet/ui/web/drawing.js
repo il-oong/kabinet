@@ -201,7 +201,7 @@
     byId('export').addEventListener('click', () => {
       const space = byId('space-mode').checked;
       call('ep_export', JSON.stringify({
-        title: byId('title').value.trim() || '가구 도면', internal: byId('internal').checked, pages: ['iso', 'elev', 'front', 'side', 'units'].filter(k => byId('pg-' + k).checked),
+        title: byId('title').value.trim() || '가구 도면', internal: byId('internal').checked, render3d: byId('render3d').checked, pages: ['iso', 'elev', 'front', 'side', 'units'].filter(k => byId('pg-' + k).checked),
         unit_indices: [...document.querySelectorAll('#ep-unit-list input:checked')].map(i => Number(i.value)),
         iso_direction: byId('iso-direction').value, furniture_name: byId('furniture-name').value.trim(),
         site: byId('site').value.trim(), drawing_date: byId('drawing-date').value, author: byId('author').value.trim(),

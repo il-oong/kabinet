@@ -238,7 +238,7 @@ module Kabinet
           { role: part[:role], lo: local_lo, hi: local_hi }
         end
         local_boxes = boxes.map { |a, b| local_box.call(a, b) }
-        { units: units, tiers: width_tiers(local_parts, lo), size: size, lo: lo, views: visible, boxes: local_boxes, skp: skp, snapshot_corners: snapshot_corners, materials: swatches, internal: internal, front_axis: axis }
+        { units: units, tiers: width_tiers(local_parts, lo), size: size, lo: lo, views: visible, boxes: local_boxes, skp: skp, snapshot_corners: snapshot_corners, materials: swatches, internal: internal, front_axis: axis, iso_turn: ISO_TURNS.fetch(iso_direction) }
       end
 
       # Sample each edge, then refine visible/occluded transitions. A partially
@@ -752,7 +752,7 @@ module Kabinet
           pg[:views].each { |v| draw_plan_view(doc, data, v, options) }
           draw_unit_table(doc, data, pg, plan)
         else
-          pg[:views].each { |v| v[:name] == 'elev' ? draw_elevation_view(doc, data, v) : draw_plan_view(doc, data, v, options) }
+          pg[:views].each { |v| v[:name] == 'elev' ? draw_elevation_view(doc, data, v, options) : draw_plan_view(doc, data, v, options) }
         end
         foot_note(doc, data, pg)
         title_block(doc, plan, pg, title, options)
@@ -808,11 +808,26 @@ module Kabinet
       end
 
       # 사선 입면: X/Z 는 실치수, 깊이는 오른쪽 위로 OBL_X/OBL_Y 만큼 줄여 그린다(치수는 가로·세로·깊이 표기만).
-      def draw_elevation_view(doc, data, v)
+      def draw_elevation_view(doc, data, v, options = {})
         x, y, w, h = v[:rect]
         den = v[:den]
         scale = 1.0 / den
         sx, sy, sz = data[:size]
+        if render3d?(data, options, v)
+          # 3D 입체 입면: 같은 사각형에 ISO 뷰포트(음영) + 가로·세로·깊이 표기
+          iso = Layout::SketchUpModel.new(data[:skp], bounds(x, y, w, h))
+          iso.view = Layout::SketchUpModel::ISO_VIEW
+          iso.perspective = false
+          iso.scale = [w / ((sx + sy) / Math.sqrt(2)), h / (sz * Math.sqrt(2.0 / 3) + (sx + sy) / Math.sqrt(6))].min * 0.95
+          iso.render_mode = Layout::SketchUpModel::HYBRID_RENDER
+          iso.display_background = false
+          iso.line_weight = 0.35
+          add(doc, iso)
+          fit_model(iso, data[:snapshot_corners]) unless data[:snapshot_corners].to_a.empty?
+          text(doc, "가로 #{number(sx)} x 깊이 #{number(sy)} x 높이 #{number(sz)} (3D 모델 뷰, 히든선은 정면도·측면도에 점선 표시)", x, y - 10, 150, 8, size: 8, color: '#ad5868')
+          caption(doc, v[:outer][0], y + h + 6 + SheetLayout::CAPTION_H - 1, "#{v[:label]}", [v[:outer][2], 72.0].max)
+          return
+        end
         ox, oy = SheetLayout::OBL_X, SheetLayout::OBL_Y
         project = lambda do |pt|
           px, py, pz = pt.zip(data[:lo]).map { |a, b| a - b }
@@ -841,11 +856,48 @@ module Kabinet
         caption(doc, v[:outer][0], y + h + 6 + SheetLayout::CAPTION_H - 1, label, [v[:outer][2], 72.0].max)
       end
 
+      STD_VIEW_CONSTS = { 'front' => :FRONT_VIEW, 'top' => :TOP_VIEW, 'side_r' => :RIGHT_VIEW, 'side_l' => :LEFT_VIEW }.freeze
+
+      # LayOut 의 3D 모델 뷰포트(음영 + 선)로 그릴지: 옵션 켬(기본), 구간 분할 아님, 입체도 방향이 기본일 때만.
+      def render3d?(data, options, v)
+        options['render3d'] != false && !v[:clip] && data[:iso_turn].to_i.zero? && data[:skp] && !data[:skp].to_s.empty? &&
+          (v[:name] == 'elev' || STD_VIEW_CONSTS.key?(v[:name]))
+      end
+
+      # 표준 뷰(정면·평면·좌우 측면)를 3D 모델 뷰포트로: 정투영, 쪽 배율(1/den) 고정, 음영 + 모서리선.
+      def draw_model_viewport(doc, data, v)
+        x, y, w, h = v[:rect]
+        vp = Layout::SketchUpModel.new(data[:skp], bounds(x, y, w, h))
+        vp.view = Layout::SketchUpModel.const_get(STD_VIEW_CONSTS.fetch(v[:name]))
+        vp.perspective = false
+        vp.scale = 1.0 / v[:den]
+        vp.render_mode = Layout::SketchUpModel::HYBRID_RENDER
+        vp.display_background = false
+        vp.line_weight = 0.35
+        add(doc, vp)
+      end
+
       def draw_plan_view(doc, data, v, options)
         x, y, w, h = v[:rect]
         den = v[:den]
         scale = 1.0 / den
         name = v[:name]
+        if render3d?(data, options, v)
+          draw_model_viewport(doc, data, v)
+          # 보이는 선(메인선)은 3D 뷰포트의 모서리선, 가려진 선(히든선)은 파란 점선으로 위에 겹쳐 구분한다.
+          if data[:internal] && HIDDEN_VIEWS.include?(name)
+            before = page_of(doc).entities.to_a
+            view_segments(name, data[:views][{ 'side_r' => 'side', 'side_l' => 'side_left' }.fetch(name, name)][:hidden], data[:lo], data[:size], nil).each do |seg|
+              next if Math.hypot(seg[2] - seg[0], seg[3] - seg[1]) * scale < HIDDEN_MIN_PAPER
+              line(doc, x + seg[0] * scale, y + h - seg[1] * scale, x + seg[2] * scale, y + h - seg[3] * scale, dashed: true, color: HIDDEN_COLOR, weight: HIDDEN_WEIGHT)
+            end
+            scaled_geometry(doc, before, scale, v[:label] + ' 히든선')
+          end
+          draw_front_marker(doc, v[:marker]) if v[:marker]
+          draw_dimensions(doc, data, v, scale)
+          caption(doc, v[:outer][0], y + h + 6 + SheetLayout::CAPTION_H - 1, "#{v[:label]}  SCALE #{SheetLayout.scale_label(den)}", [v[:outer][2], 72.0].max)
+          return
+        end
         ai, bi = SheetLayout::AXES.fetch(name)
         win = v[:clip]
         extent = data[:size][ai]
