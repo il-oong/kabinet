@@ -57,11 +57,11 @@ end
   vis = { visible: edges, hidden: [[[w / 3.0, d / 2, 0], [w / 3.0, d / 2, h]]] }
   data = {
     size: size.map(&:to_f), lo: [0.0, 0.0, 0.0], internal: true, materials: [], skp: 'x', snapshot_corners: [],
-    views: { 'front' => vis, 'top' => vis, 'side' => vis, 'side_left' => vis },
+    views: { 'front' => vis, 'top' => vis, 'side' => vis, 'side_left' => vis, 'elevation' => vis },
     boxes: [[[0, 0, 0], [w, d, h]], [[w / 2.0, 0, 0], [w, d, h / 2.0]]],
     tiers: { doors: [[0.0, w / 2.0], [w / 2.0, w.to_f]], bodies: [[0.0, 18.0], [w - 18.0, w.to_f]] }
   }
-  plan = L.plan(size, 'pages' => %w[front side])
+  plan = L.plan(size, 'pages' => %w[elev front side])
   assert L.problems(plan).empty?, "#{size}: #{L.problems(plan)}"
   plan[:pages].each do |pg|
     page = Page.new([])

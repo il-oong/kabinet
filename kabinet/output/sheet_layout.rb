@@ -30,8 +30,12 @@ module Kabinet
         'front'  => { l: 10.0, r: 20.0, t: 34.0, b: 6.0 },
         'top'    => { l: 10.0, r: 20.0, t: 18.0, b: 6.0 },
         'side_r' => { l: 6.0, r: 20.0, t: 18.0, b: 6.0 },
-        'side_l' => { l: 20.0, r: 6.0, t: 18.0, b: 6.0 }
+        'side_l' => { l: 20.0, r: 6.0, t: 18.0, b: 6.0 },
+        'elev'   => { l: 10.0, r: 26.0, t: 30.0, b: 6.0 }
       }.freeze
+      # 사선 입면(캐비닛 투영): 가로·세로는 실제 치수, 깊이는 오른쪽 위로 비스듬히 줄여 그린다.
+      OBL_X = 0.45
+      OBL_Y = 0.3
       # 장(유닛) 세부 도면 뷰: 정면(도어 닫힘) / 정면 내부(도어 제거) / 평면 / 측면 단면(우측 측판 제거)
       MARGINS_UNIT = {
         'u_front' => { l: 10.0, r: 20.0, t: 28.0, b: 6.0 },
@@ -41,7 +45,7 @@ module Kabinet
       }.freeze
       AXES = { 'front' => [0, 2], 'top' => [0, 1], 'side_r' => [1, 2], 'side_l' => [1, 2],
                'u_front' => [0, 2], 'u_inner' => [0, 2], 'u_top' => [0, 1], 'u_section' => [1, 2] }.freeze
-      LABELS = { 'front' => 'FRONT VIEW 정면도', 'top' => 'TOP VIEW 평면도',
+      LABELS = { 'elev' => 'ELEVATION 사선 입면', 'front' => 'FRONT VIEW 정면도', 'top' => 'TOP VIEW 평면도',
                  'side_r' => 'RIGHT SIDE VIEW 우측면도', 'side_l' => 'LEFT SIDE VIEW 좌측면도',
                  'u_front' => 'FRONT VIEW 정면도(도어 닫힘)', 'u_inner' => 'FRONT VIEW 내부(도어 제거)',
                  'u_top' => 'TOP VIEW 평면도', 'u_section' => 'SECTION 측면 단면' }.freeze
@@ -57,6 +61,7 @@ module Kabinet
         case name
         when 'front', 'u_front', 'u_inner' then [w, h]
         when 'top', 'u_top' then [w, d]
+        when 'elev' then [w + d * OBL_X, h + d * OBL_Y]
         else [d, h]
         end
       end
@@ -290,15 +295,20 @@ module Kabinet
         pick[:pages]
       end
 
-      # size = [w, d, h] (mm). opts: 'pages' => %w[iso front side] (기본 모두)
+      # size = [w, d, h] (mm). opts: 'pages' => %w[iso elev front side] (기본 모두)
       def plan(size, opts = {})
         w, d, h = size.map(&:to_f)
         raise '가구 크기가 올바르지 않습니다.' if [w, d, h].any? { |v| v <= 0 }
         size = [w, d, h]
-        want = (opts['pages'] || opts[:pages] || %w[iso front side]).map(&:to_s)
+        want = (opts['pages'] || opts[:pages] || %w[iso elev front side]).map(&:to_s)
         units = opts['units'] || opts[:units]
         pages = []
         pages << iso_page if want.include?('iso')
+        if want.include?('elev')
+          fit = fit_columns([['elev']], {}, size)
+          raise '가구가 너무 커서 사선 입면을 배치할 수 없습니다.' unless fit
+          pages << view_page('elev', '사선 입면(깊이 축약)', fit)
+        end
         if want.include?('front') && want.include?('side')
           pages.concat(front_side_pages(size))
         elsif want.include?('front')

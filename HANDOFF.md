@@ -2,6 +2,11 @@
 
 새 세션에서 이 파일부터 읽고 이어서 작업하세요. 사용자 선호: **한국어로 답변, 코드는 항상 PR 먼저 만든 뒤 머지, Railway 사용(이 저장소는 SketchUp 플러그인이라 해당 없음)**, 컨텍스트 70% 넘으면 중단하고 정리.
 
+## (v1.35~1.36) LayOut 가구 도면 쪽 배치·사선 입면 — 최신 인계
+- `SheetLayout.front_side_pages(size)`: 정면·평면·좌우 측면(뒷면 없음)을 후보 A(한 쪽)/B(정면 단독+평면·측면)/C(정면·평면+측면)로 비교, 쪽 수 최소 안을 기본으로 하되 배율이 70% 이하로 커지면 그 안 채택. v1.35 `FurnitureSheet.verify_saved`: 저장한 .layout 을 다시 열어 쪽·요소 수 비교(`last_report` → 저장 메시지).
+- v1.36 사선 입면: 쪽 id `elev`(기본 포함, 입체도 다음). `SheetLayout::OBL_X/OBL_Y`, `model_extent('elev')`, `FurnitureSheet.draw_elevation_view`(+`capture` 의 `'elevation'` 뷰, `VIEW_DIRS_LOCAL`). UI `ep-pg-elev`, drawing.js pages 배열.
+- 미해결: 사용자 LayOut 에서 쪽이 1장만 보이는 원인(저장 메시지 `LayOut 쪽 N개` 회신 대기), 3D CAD 일부만 내보내지는 원인, 사선 입면의 LayOut 실기 확인.
+
 ## (v1.32~1.34) 3D CAD(DXF/DWG) 내보내기 — 최신 인계
 - 위치: 사이드바 「도면 시트」 맨 위 카드. 코드: `kabinet/output/dxf3d.rb`(R12 라이터·레이어 분류·평면 절단), `kabinet/commands/export_3d.rb`(수집·분할·단면·`run_native`), `dialog.rb` 콜백 `kabinet:export_dxf3d`, `kabinet:export_dxf3d_native`, UI `index.html`(#card-dxf3d)·`app.js`.
 - 레이어(영문): `K3D_SIDE/TOP/BOTTOM/BACK/SHELF/DOOR/DRAWER_FRONT/DRAWER/EP/PLINTH/CHANNEL/HANDLE/HARDWARE/OTHER`, 부재 `role`(없으면 그룹 이름)로 결정, 못 정하면 상위 값 상속.

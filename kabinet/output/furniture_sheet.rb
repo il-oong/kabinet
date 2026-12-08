@@ -13,7 +13,8 @@ module Kabinet
       HIDDEN_WEIGHT = 0.5
       VISIBLE_COLOR = '#43483f'.freeze
       # 투영 뷰별 시선 방향(가구 로컬: x 오른쪽, y 뒤, z 위). 좌측면은 -X 쪽에서 본다.
-      VIEW_DIRS_LOCAL = { 'front' => [0.0, -1.0, 0.0], 'side' => [1.0, 0.0, 0.0], 'side_left' => [-1.0, 0.0, 0.0], 'top' => [0.0, 0.0, 1.0] }.freeze
+      VIEW_DIRS_LOCAL = { 'front' => [0.0, -1.0, 0.0], 'side' => [1.0, 0.0, 0.0], 'side_left' => [-1.0, 0.0, 0.0], 'top' => [0.0, 0.0, 1.0],
+                           'elevation' => [0.45, -1.0, 0.3] }.freeze
       DEFAULT_SITE = '경기도 수원시 영통구 광교호수공원로 80 광교아이파크 101동 4601호'.freeze
       ISO_TURNS = { 'front_right' => 0, 'front_left' => 90, 'back_left' => 180, 'back_right' => -90 }.freeze
 
@@ -195,7 +196,9 @@ module Kabinet
           # Hide non-selected geometry only during ray tests; abort restores it.
           model.entities.each { |e| e.hidden = true if e.respond_to?(:hidden=) && !targets.include?(e) }
           visible = {}
-          %w[top side side_left front].each do |name|
+          names = %w[top side side_left front]
+          names << 'elevation' if pages_option(options).include?('elev')
+          names.each do |name|
             visible[name] = classify_edges(model, segs, name, right, back, to_local)
           end
           root = model.entities.add_group
@@ -392,14 +395,14 @@ module Kabinet
         end
       end
 
-      DEFAULT_PAGES = %w[iso front side].freeze
+      DEFAULT_PAGES = %w[iso elev front side].freeze
       ALL_PAGES = (DEFAULT_PAGES + ['units']).freeze    # 'units' = 장별 세부 도면(기본 꺼짐)
 
       def pages_option(options)
         pages = options['pages']
         pages = DEFAULT_PAGES if pages.nil?
         pages = ALL_PAGES & Array(pages).map(&:to_s)
-        raise '출력할 쪽(입체도 / 정면·평면 / 측면 / 장별 세부)을 하나 이상 선택하세요.' if pages.empty?
+        raise '출력할 쪽(입체도 / 사선 입면 / 정면·평면 / 측면 / 장별 세부)을 하나 이상 선택하세요.' if pages.empty?
         pages
       end
 
@@ -749,7 +752,7 @@ module Kabinet
           pg[:views].each { |v| draw_plan_view(doc, data, v, options) }
           draw_unit_table(doc, data, pg, plan)
         else
-          pg[:views].each { |v| draw_plan_view(doc, data, v, options) }
+          pg[:views].each { |v| v[:name] == 'elev' ? draw_elevation_view(doc, data, v) : draw_plan_view(doc, data, v, options) }
         end
         foot_note(doc, data, pg)
         title_block(doc, plan, pg, title, options)
@@ -802,6 +805,40 @@ module Kabinet
           text(doc, c[:label], x + 2, y + 1.2, 19, h - 1.5, size: 8, bold: true)
           text(doc, value.empty? ? '-' : value, x + 22, y + 1.0, w - 24, h - 1.5, size: value.length > 36 ? 8 : 9, bold: true)
         end
+      end
+
+      # 사선 입면: X/Z 는 실치수, 깊이는 오른쪽 위로 OBL_X/OBL_Y 만큼 줄여 그린다(치수는 가로·세로·깊이 표기만).
+      def draw_elevation_view(doc, data, v)
+        x, y, w, h = v[:rect]
+        den = v[:den]
+        scale = 1.0 / den
+        sx, sy, sz = data[:size]
+        ox, oy = SheetLayout::OBL_X, SheetLayout::OBL_Y
+        project = lambda do |pt|
+          px, py, pz = pt.zip(data[:lo]).map { |a, b| a - b }
+          [x + (px + py * ox) * scale, y + h - (pz + py * oy) * scale]
+        end
+        before = page_of(doc).entities.to_a
+        kinds = data[:internal] ? [:hidden, :visible] : [:visible]
+        kinds.each do |kind|
+          seen = {}
+          data[:views]['elevation'][kind].each do |a, b|
+            p, q = project.call(a), project.call(b)
+            next if Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.3 && kind == :hidden
+            key = [p.map { |t| t.round(3) }, q.map { |t| t.round(3) }].sort
+            next if seen[key]
+            seen[key] = true
+            line(doc, *p, *q, dashed: kind == :hidden, color: kind == :hidden ? HIDDEN_COLOR : VISIBLE_COLOR, weight: kind == :hidden ? HIDDEN_WEIGHT : 0.5)
+          end
+        end
+        scaled_geometry(doc, before, scale, v[:label])
+        dx = sy * ox * scale
+        dy = sy * oy * scale
+        horizontal_dimension(doc, x + dx, x + w, y, y - 8, sx)
+        vertical_dimension(doc, x + w, y, y + h - dy, x + w + 10, sz)
+        text(doc, "깊이 #{number(sy)} (사선 축약)", x + 2, y - 20, 70, 5, size: 8, color: '#ad5868')
+        label = "#{v[:label]}  SCALE #{SheetLayout.scale_label(den)}"
+        caption(doc, v[:outer][0], y + h + 6 + SheetLayout::CAPTION_H - 1, label, [v[:outer][2], 72.0].max)
       end
 
       def draw_plan_view(doc, data, v, options)

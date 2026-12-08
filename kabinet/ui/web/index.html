@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kabinet</title>
-  <link rel="stylesheet" href="styles.css?v=1.35.0">
+  <link rel="stylesheet" href="styles.css?v=1.36.0">
 </head>
 <body>
 
@@ -12,7 +12,7 @@
 <aside class="preset-sidebar">
   <div class="preset-sidebar-head">
     <span class="preset-sidebar-title">Kabinet</span>
-    <span class="version-badge">v1.35.0</span>
+    <span class="version-badge">v1.36.0</span>
   </div>
   <input type="search" id="preset-search" class="preset-search" placeholder="프리셋·도구 검색…"
          oninput="kabinet.renderPresetSidebar()">
@@ -353,6 +353,7 @@
     <fieldset class="ep-pages" data-furniture-only>
       <legend>출력할 쪽 (A3 가로, 쪽마다 표준 배율 하나)</legend>
       <label class="ep-check"><input id="ep-pg-iso" type="checkbox" checked> 입체도 · 재질 · 메모</label>
+      <label class="ep-check"><input id="ep-pg-elev" type="checkbox" checked> 사선 입면 (3D처럼 깊이가 보이는 선 도면)</label>
       <label class="ep-check"><input id="ep-pg-front" type="checkbox" checked> 정면도 · 평면도 (너무 크면 구간을 나눠 쪽 추가)</label>
       <label class="ep-check"><input id="ep-pg-side" type="checkbox" checked> 좌 · 우 측면도 (작은 가구는 정면도 쪽에 함께)</label>
       <label class="ep-check"><input id="ep-pg-units" type="checkbox"> 장별 세부 도면 (장마다 한 쪽: 정면·내부·평면·측면 단면·장 표)</label>
@@ -582,11 +583,11 @@
 
 </div><!-- /.main-col -->
 
-<script src="app.js?v=1.35.0"></script>
-<script src="modules.js?v=1.35.0"></script>
-<script src="live-preview.js?v=1.35.0"></script>
-<script src="drawing.js?v=1.35.0"></script>
-<script src="drawing_import.js?v=1.35.0"></script>
-<script src="sheet.js?v=1.35.0"></script>
+<script src="app.js?v=1.36.0"></script>
+<script src="modules.js?v=1.36.0"></script>
+<script src="live-preview.js?v=1.36.0"></script>
+<script src="drawing.js?v=1.36.0"></script>
+<script src="drawing_import.js?v=1.36.0"></script>
+<script src="sheet.js?v=1.36.0"></script>
 </body>
 </html>
