@@ -140,12 +140,34 @@ module Kabinet
         data = capture(model, targets, asset_dir, options.fetch('internal', true), options.fetch('iso_direction', 'front_right'), options)
         doc = compose(data, title, options)
         doc.save(path)
+        @last_report = verify_saved(doc, path)
         begin
           doc.export(path.sub(/\.layout\z/i, '.pdf'))
         rescue StandardError => e
           raise "LayOut 파일은 저장했습니다: #{path}\nPDF 출력 실패: #{e.message}\nLayOut에서 파일을 열어 PDF로 내보내세요."
         end
         path
+      end
+
+      # 저장 결과 점검: 방금 저장한 .layout 을 다시 열어 쪽 수·쪽별 요소 수를 만든 문서와 비교한다.
+      # 사용자가 LayOut 에서 쪽이 한 장만 보이는 문제를 보고해서, 원인 추적용 정보를 메시지로 남긴다(실패해도 내보내기는 계속).
+      def verify_saved(doc, path)
+        want = doc.pages.map { |pg| pg.entities.length }
+        got = begin
+                chk = Layout::Document.open(path)
+                chk.pages.map { |pg| pg.entities.length }
+              rescue StandardError => e
+                return "저장 파일 재확인 실패: #{e.message}"
+              end
+        text = "LayOut 쪽 #{want.length}개 (쪽별 요소 #{want.join('/')})"
+        text += " / 저장 파일 다시 열면 #{got.length}개 (#{got.join('/')}) - 쪽 수·요소 수가 다릅니다. 이 메시지를 알려 주세요." if got != want
+        text
+      rescue StandardError
+        nil
+      end
+
+      def last_report
+        @last_report
       end
 
       def capture(model, targets, dir, internal, iso_direction = 'front_right', options = {})
@@ -722,7 +744,7 @@ module Kabinet
       def draw_page(doc, data, pg, plan, title, options)
         header(doc, pg, title)
         if pg[:id] == 'iso'
-          draw_iso_page(doc, data, pg, title, options)
+          draw_iso_page(doc, data, pg, title, options, plan)
         elsif pg[:id] == 'unit'
           pg[:views].each { |v| draw_plan_view(doc, data, v, options) }
           draw_unit_table(doc, data, pg, plan)
@@ -904,7 +926,7 @@ module Kabinet
         end.compact
       end
 
-      def draw_iso_page(doc, data, pg, title, options)
+      def draw_iso_page(doc, data, pg, title, options, plan = nil)
         w, d, h = data[:size]
         bx, by, bw, bh = pg[:boxes][:iso]
         iso = Layout::SketchUpModel.new(data[:skp], bounds(bx, by, bw, bh))
@@ -928,7 +950,7 @@ module Kabinet
         text(doc, memo, nx, ny + 10, nw, nh - 10, size: 10, color: '#222222', bold: true)
         ox, oy, ow, oh = pg[:boxes][:notes]
         legend = surface_legend(options)
-        lines = ['도면 구성: 1쪽 입체도 · 2쪽 정면도/평면도 · 3쪽 측면도 (가구가 작으면 2쪽에 함께)']
+        lines = ['도면 구성: ' + (plan ? plan[:pages].map { |p| "#{p[:number]}쪽 #{p[:title]}" }.join(' · ') : '입체도 · 정면도 · 평면도 · 좌/우 측면도')]
         lines.concat(legend)
         text(doc, lines.join("\n"), ox, oy, ow, oh, size: 8)
       end

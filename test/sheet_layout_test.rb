@@ -34,7 +34,10 @@ end
 
 # 작은 가구는 2쪽(입체도 + 정면·평면·측면 한 쪽), 큰 가구는 3쪽 이상
 assert L.plan([600, 550, 720])[:pages].length == 2, '작은 가구는 2쪽'
-assert L.plan([3600, 650, 900])[:pages].length == 3, '큰 가구는 3쪽'
+assert (2..3).cover?(L.plan([3600, 650, 900])[:pages].length), '큰 가구는 2~3쪽'
+assert L.plan([2740, 600, 2400])[:pages].map { |pg| pg[:id] } == %w[iso front side], '키 큰 가구는 정면 단독 + 평면·측면(큰 배율)'
+assert L.plan([2740, 600, 2400])[:pages].select { |pg| pg[:scale] }.map { |pg| pg[:scale] }.max <= 15, '키 큰 가구도 1/15 이상으로'
+assert L.plan([2740, 600, 2400])[:pages].last[:views].map { |v| v[:name] }.sort == %w[side_l side_r top], '평면·좌·우 측면(뒷면도 없음)'
 assert L.plan([600, 550, 720])[:pages].last[:views].map { |v| v[:name] }.sort == %w[front side_l side_r top], '단품은 정면·평면·좌우 측면'
 
 # 정면이 1/50 보다 작은 배율이 필요한 초대형은 구간 분할(쪽 증가), 모든 구간 같은 배율, 구간은 서로 겹침 표시(여유)
@@ -114,3 +117,12 @@ assert text.include?('서랍 2단') && text.include?('선반 1장') && text.incl
 assert text.include?('측판  720 x 580 x 18T  x2'), "측판 2장 목록 #{text}"
 assert text.include?('서랍 부재'), '서랍 측판은 측판이 아님'
 puts 'sheet_layout units: OK'
+
+# 뒷면도는 만들지 않는다(벽면 시공): 어떤 크기에서도 back/rear 뷰가 없고, 좌·우 측면은 항상 둘 다 있다.
+[[600, 550, 720], [3600, 650, 900], [2740, 600, 2400], [6000, 600, 2400], [8000, 600, 2400]].each do |sz|
+  names = L.plan(sz)[:pages].flat_map { |pg| pg[:views].map { |v| v[:name] } }
+  assert names.none? { |n| n =~ /back|rear/ }, "#{sz.inspect}: 뒷면도 금지"
+  assert names.include?('side_l') && names.include?('side_r'), "#{sz.inspect}: 좌·우 측면도 필요"
+  assert L.problems(L.plan(sz)).empty?, "#{sz.inspect}: #{L.problems(L.plan(sz))}"
+end
+puts 'sheet_layout planner choices: OK'

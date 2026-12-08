@@ -788,7 +788,8 @@ module Kabinet
             stop_preview
             o = JSON.parse(raw)
             result = o['space_mode'] ? Kabinet::Output::SpaceSheet.run(o) : Kabinet::Output::FurnitureSheet.run(o)
-            result ? "도면 저장 완료 (LayOut + PDF): #{result}" : '저장을 취소했습니다.'
+            rep = (!o['space_mode'] && Kabinet::Output::FurnitureSheet.last_report) ? "\n#{Kabinet::Output::FurnitureSheet.last_report}" : ''
+            result ? "도면 저장 완료 (LayOut + PDF): #{result}#{rep}" : '저장을 취소했습니다.'
           end
         end
       end

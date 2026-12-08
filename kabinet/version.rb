@@ -1,3 +1,3 @@
 module Kabinet
-  VERSION = '1.34.1'.freeze
+  VERSION = '1.35.0'.freeze
 end
