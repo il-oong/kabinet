@@ -72,6 +72,17 @@ def nice(v):
 def draw_view(pg, v, size, unit_size=None):
     x, y, w, h = v["rect"]; den = v["den"]; name = v["name"]
     W, D, H = unit_size or size
+    if name == "elev":
+        # 사선 입면: 앞면 사각형 + 깊이를 오른쪽 위(0.45, 0.3)로 줄인 뒷면
+        dx, dy = D * 0.45 / den, D * 0.3 / den
+        fw, fh = W / den, H / den
+        fx, fy = x, y + h - fh
+        pg.rect(fx, fy, fw, fh, DARK, 3)
+        pg.rect(fx + dx, fy - dy, fw, fh, GRAY, 2)
+        for a, b in ((0, 0), (fw, 0), (0, fh), (fw, fh)):
+            pg.line(fx + a, fy + b, fx + a + dx, fy + b - dy, DARK, 2)
+        pg.line(fx + fw / 2, fy, fx + fw / 2, fy + fh, GRAY, 2)
+        return
     kind = {"u_front": "front", "u_inner": "front", "u_top": "top", "u_section": "side_r"}.get(name, name)
     ai, bi = {"front": (W, H), "top": (W, D), "side_r": (D, H), "side_l": (D, H)}[kind]
     clip = v.get("clip")
@@ -205,7 +216,7 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--size", nargs=3, type=float, required=True, metavar=("W", "D", "H"))
     ap.add_argument("--out", default="output_samples/layout_preview")
-    ap.add_argument("--pages", default="iso,front,side")
+    ap.add_argument("--pages", default="iso,elev,front,side")
     ap.add_argument("--units", default="", help="장 목록 '이름:WxDxH,이름:WxDxH' (좌->우) — 주면 장별 세부 쪽 포함")
     a = ap.parse_args()
     plan = load_plan(a.size, a.pages, a.units)

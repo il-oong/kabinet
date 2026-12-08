@@ -57,11 +57,11 @@ end
   vis = { visible: edges, hidden: [[[w / 3.0, d / 2, 0], [w / 3.0, d / 2, h]]] }
   data = {
     size: size.map(&:to_f), lo: [0.0, 0.0, 0.0], internal: true, materials: [], skp: 'x', snapshot_corners: [],
-    views: { 'front' => vis, 'top' => vis, 'side' => vis, 'side_left' => vis },
+    views: { 'front' => vis, 'top' => vis, 'side' => vis, 'side_left' => vis, 'elevation' => vis },
     boxes: [[[0, 0, 0], [w, d, h]], [[w / 2.0, 0, 0], [w, d, h / 2.0]]],
     tiers: { doors: [[0.0, w / 2.0], [w / 2.0, w.to_f]], bodies: [[0.0, 18.0], [w - 18.0, w.to_f]] }
   }
-  plan = L.plan(size, 'pages' => %w[front side])
+  plan = L.plan(size, 'pages' => %w[elev front side])
   assert L.problems(plan).empty?, "#{size}: #{L.problems(plan)}"
   plan[:pages].each do |pg|
     page = Page.new([])
@@ -84,7 +84,11 @@ end
       end
     end
     dims = page.entities.select { |e| e.is_a?(Layout::LinearDimension) }
-    assert !dims.empty?, "#{size} 쪽#{pg[:number]}: 치수 없음"
+    assert !dims.empty?, "#{size} 쪽#{pg[:number]}: 치수 없음" unless pg[:id] == 'elev'
+    # 3D 뷰포트: 쪽의 뷰마다 SketchUpModel 1개, 히든선은 점선으로 겹쳐 그린다
+    vps = page.entities.select { |e| e.is_a?(Layout::SketchUpModel) }
+    expect = pg[:views].count { |v| !v[:clip] }
+    assert vps.length == expect, "#{size} 쪽#{pg[:number]}: 3D 뷰포트 수 #{vps.length} != #{expect}"
   end
 end
 
@@ -121,3 +125,15 @@ uplan[:pages].select { |pg| pg[:id] == 'unit' }.each do |pg|
   texts.each { |t| t.each_char { |ch| ch.encode(Encoding::CP949) rescue assert(false, "깨질 문자 U+#{ch.ord.to_s(16)}") } }
 end
 puts 'furniture_sheet_draw_test: OK'
+
+# 3D 뷰포트를 끄면 선 도면으로
+plan = L.plan([1200, 600, 720], 'pages' => %w[elev front side])
+data = { size: [1200.0, 600.0, 720.0], lo: [0.0, 0.0, 0.0], internal: true, materials: [], skp: 'x', snapshot_corners: [],
+         views: { 'front' => { visible: [[[0, 0, 0], [1200, 0, 0]]], hidden: [] }, 'top' => { visible: [], hidden: [] }, 'side' => { visible: [], hidden: [] }, 'side_left' => { visible: [], hidden: [] }, 'elevation' => { visible: [[[0, 0, 0], [1200, 0, 0]]], hidden: [] } },
+         boxes: [], tiers: { doors: [], bodies: [] } }
+plan[:pages].each do |pg|
+  page = Page.new([]); doc = Doc.new([page])
+  Kabinet::Output::PageCanvas.new(page, :layer).draw_page(doc, data, pg, plan, 't', 'render3d' => false)
+  assert page.entities.none? { |e| e.is_a?(Layout::SketchUpModel) }, 'render3d false 는 선 도면'
+end
+puts 'furniture_sheet_draw render3d OK'

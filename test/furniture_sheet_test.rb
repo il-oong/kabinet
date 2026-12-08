@@ -51,7 +51,7 @@ sheet = Kabinet::Output::PageCanvas.new(page)
 assert sheet.send(:page_of, nil).equal?(page), 'PageCanvas draws on its own page'
 
 # 쪽 선택 옵션: 기본 3종, 잘못된 값은 걸러내고 비면 오류
-assert FS.pages_option({}) == %w[iso front side], 'default pages'
+assert FS.pages_option({}) == %w[iso elev front side], 'default pages'
 assert FS.pages_option('pages' => %w[side iso bogus]) == %w[iso side], 'filter pages'
 begin
   FS.pages_option('pages' => [])

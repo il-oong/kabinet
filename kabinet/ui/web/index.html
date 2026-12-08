@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kabinet</title>
-  <link rel="stylesheet" href="styles.css?v=1.34.0">
+  <link rel="stylesheet" href="styles.css?v=1.37.0">
 </head>
 <body>
 
@@ -12,7 +12,7 @@
 <aside class="preset-sidebar">
   <div class="preset-sidebar-head">
     <span class="preset-sidebar-title">Kabinet</span>
-    <span class="version-badge">v1.34.0</span>
+    <span class="version-badge">v1.37.0</span>
   </div>
   <input type="search" id="preset-search" class="preset-search" placeholder="프리셋·도구 검색…"
          oninput="kabinet.renderPresetSidebar()">
@@ -349,10 +349,12 @@
       <label class="ep-field">작성자<input id="ep-author" maxlength="30"></label>
     </div>
     <label class="ep-field">메모 · 시공 유의사항<textarea id="ep-memo" rows="4" maxlength="180" placeholder="마감, 설치, 확인사항 등"></textarea></label>
+    <label class="ep-check" data-furniture-only><input id="ep-render3d" type="checkbox" checked> 정면·평면·측면을 LayOut 3D 모델 뷰(음영)로 표시 (끄면 선 도면). 보이는 선은 실선, 가려진 선(히든선)은 파란 점선</label>
     <label class="ep-check" data-furniture-only><input id="ep-internal" type="checkbox" checked> 도어 뒤 선반·칸막이 등 가려진 선을 점선으로 표시</label>
     <fieldset class="ep-pages" data-furniture-only>
       <legend>출력할 쪽 (A3 가로, 쪽마다 표준 배율 하나)</legend>
       <label class="ep-check"><input id="ep-pg-iso" type="checkbox" checked> 입체도 · 재질 · 메모</label>
+      <label class="ep-check"><input id="ep-pg-elev" type="checkbox" checked> 사선 입면 (3D처럼 깊이가 보이는 선 도면)</label>
       <label class="ep-check"><input id="ep-pg-front" type="checkbox" checked> 정면도 · 평면도 (너무 크면 구간을 나눠 쪽 추가)</label>
       <label class="ep-check"><input id="ep-pg-side" type="checkbox" checked> 좌 · 우 측면도 (작은 가구는 정면도 쪽에 함께)</label>
       <label class="ep-check"><input id="ep-pg-units" type="checkbox"> 장별 세부 도면 (장마다 한 쪽: 정면·내부·평면·측면 단면·장 표)</label>
@@ -486,6 +488,7 @@
   <div class="card-title">3D CAD 내보내기 (DXF, 역할별 레이어)</div>
   <p class="ep-hint">선택한 가구를 측판·상판·선반·도어·서랍 등 <b>부재별 레이어</b>의 3D DXF(기본: 모서리 선, mm)로 저장합니다. 솔리드가 아니라 선·면이라 부피 계산·불리언 편집은 안 됩니다. 안 보이는 부분이 겹쳐 보이지 않게 <b>장별 분할</b>이나 <b>단면</b>으로 저장하세요.</p>
   <label class="ep-check"><input type="checkbox" id="d3-faces"> 면(3DFACE)도 포함 (음영·렌더용. 끄면 모서리 <b>선만</b> 내보내 삼각분할 대각선이 없습니다)</label>
+  <label class="ep-check"><input type="checkbox" id="d3-all"> 숨김·소프트·숨긴 태그 모서리도 포함 (일부만 나올 때 켜 보세요)</label>
   <label class="ep-check"><input type="checkbox" id="d3-split"> 장(모듈)별로 파일 나눠 저장 (장마다 DXF 하나, 원래 위치 유지)</label>
   <label class="ep-check">단면:
     <select id="d3-section">
@@ -581,11 +584,11 @@
 
 </div><!-- /.main-col -->
 
-<script src="app.js?v=1.34.0"></script>
-<script src="modules.js?v=1.34.0"></script>
-<script src="live-preview.js?v=1.34.0"></script>
-<script src="drawing.js?v=1.34.0"></script>
-<script src="drawing_import.js?v=1.34.0"></script>
-<script src="sheet.js?v=1.34.0"></script>
+<script src="app.js?v=1.37.0"></script>
+<script src="modules.js?v=1.37.0"></script>
+<script src="live-preview.js?v=1.37.0"></script>
+<script src="drawing.js?v=1.37.0"></script>
+<script src="drawing_import.js?v=1.37.0"></script>
+<script src="sheet.js?v=1.37.0"></script>
 </body>
 </html>

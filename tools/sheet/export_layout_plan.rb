@@ -6,7 +6,7 @@ require_relative '../../kabinet/output/sheet_layout'
 L = Kabinet::Output::SheetLayout
 w, d, h = ARGV[0, 3].map(&:to_f)
 abort '사용: ruby export_layout_plan.rb W D H [pages] [name:WxDxH,...]' if [w, d, h].any?(&:zero?)
-pages = (ARGV[3] || 'iso,front,side').split(',')
+pages = (ARGV[3] || 'iso,elev,front,side').split(',')
 opts = { 'pages' => pages }
 if ARGV[4] && !ARGV[4].empty?
   opts['units'] = ARGV[4].split(',').each_with_index.map do |spec, i|

@@ -18,14 +18,18 @@ SIZES.each do |name, size|
   plan = L.plan(size)
   pr = L.problems(plan)
   assert pr.empty?, "#{name}: #{pr.inspect}"
-  assert plan[:pages].length.between?(2, 4), "#{name}: 쪽 수 #{plan[:pages].length}"
+  assert plan[:pages].length.between?(2, 5), "#{name}: 쪽 수 #{plan[:pages].length}"
   plan[:pages].each do |pg|
     assert pg[:scale].nil? || L::STD_DENS.include?(pg[:scale]), "#{name}: 비표준 배율 #{pg[:scale]}"
     pg[:views].each do |v|
       assert v[:den] == pg[:scale], "#{name}: 쪽 안 배율 불일치"
       # 기하 사각형은 정확히 가구 크기 / 배율
-      ai, bi = L::AXES[v[:name]]
-      ext = v[:clip] ? [v[:clip][1] - v[:clip][0], size[bi]] : [size[ai], size[bi]]
+      if v[:name] == 'elev'
+        ext = L.model_extent('elev', *size)
+      else
+        ai, bi = L::AXES[v[:name]]
+        ext = v[:clip] ? [v[:clip][1] - v[:clip][0], size[bi]] : [size[ai], size[bi]]
+      end
       assert (v[:rect][2] - ext[0].to_f / v[:den]).abs < 1e-6 && (v[:rect][3] - ext[1].to_f / v[:den]).abs < 1e-6, "#{name}: 뷰 크기 != 크기/배율"
       assert L.rects_intersect?(v[:outer], v[:outer]) && v[:outer][0] <= v[:rect][0] && v[:outer][1] <= v[:rect][1], "#{name}: 바깥 사각형이 기하를 포함해야 함"
     end
@@ -33,8 +37,11 @@ SIZES.each do |name, size|
 end
 
 # 작은 가구는 2쪽(입체도 + 정면·평면·측면 한 쪽), 큰 가구는 3쪽 이상
-assert L.plan([600, 550, 720])[:pages].length == 2, '작은 가구는 2쪽'
-assert L.plan([3600, 650, 900])[:pages].length == 3, '큰 가구는 3쪽'
+assert L.plan([600, 550, 720])[:pages].length == 3, '작은 가구는 3쪽(입체도·사선 입면·정면 등)'
+assert (3..4).cover?(L.plan([3600, 650, 900])[:pages].length), '큰 가구는 3~4쪽'
+assert L.plan([2740, 600, 2400])[:pages].map { |pg| pg[:id] } == %w[iso elev front side], '키 큰 가구는 정면 단독 + 평면·측면(큰 배율)'
+assert L.plan([2740, 600, 2400])[:pages].select { |pg| pg[:scale] }.map { |pg| pg[:scale] }.max <= 15, '키 큰 가구도 1/15 이상으로'
+assert L.plan([2740, 600, 2400])[:pages].last[:views].map { |v| v[:name] }.sort == %w[side_l side_r top], '평면·좌·우 측면(뒷면도 없음)'
 assert L.plan([600, 550, 720])[:pages].last[:views].map { |v| v[:name] }.sort == %w[front side_l side_r top], '단품은 정면·평면·좌우 측면'
 
 # 정면이 1/50 보다 작은 배율이 필요한 초대형은 구간 분할(쪽 증가), 모든 구간 같은 배율, 구간은 서로 겹침 표시(여유)
@@ -57,10 +64,11 @@ assert L.plan([2740, 600, 2300]) == L.plan([2740, 600, 2300]), '결정적 계획
 
 # 겹침 검사 자체가 동작하는지(일부러 겹친 계획)
 bad = L.plan([3600, 650, 900])
-bad[:pages][1][:views][1][:outer] = bad[:pages][1][:views][0][:outer].dup
+bp = bad[:pages].find { |pg| pg[:views].length >= 2 }
+bp[:views][1][:outer] = bp[:views][0][:outer].dup
 assert !L.problems(bad).empty?, '겹침을 잡아야 함'
 bad2 = L.plan([3600, 650, 900])
-bad2[:pages][1][:views][0][:den] = 17
+bad2[:pages].find { |pg| pg[:views].any? }[:views][0][:den] = 17
 assert L.problems(bad2).any? { |m| m.include?('비표준') }, '비표준 배율을 잡아야 함'
 
 # 표제란 영역을 침범하지 않음(내용 영역 아래 끝 < 표제란 위)
@@ -114,3 +122,19 @@ assert text.include?('서랍 2단') && text.include?('선반 1장') && text.incl
 assert text.include?('측판  720 x 580 x 18T  x2'), "측판 2장 목록 #{text}"
 assert text.include?('서랍 부재'), '서랍 측판은 측판이 아님'
 puts 'sheet_layout units: OK'
+
+# 뒷면도는 만들지 않는다(벽면 시공): 어떤 크기에서도 back/rear 뷰가 없고, 좌·우 측면은 항상 둘 다 있다.
+[[600, 550, 720], [3600, 650, 900], [2740, 600, 2400], [6000, 600, 2400], [8000, 600, 2400]].each do |sz|
+  names = L.plan(sz)[:pages].flat_map { |pg| pg[:views].map { |v| v[:name] } }
+  assert names.none? { |n| n =~ /back|rear/ }, "#{sz.inspect}: 뒷면도 금지"
+  assert names.include?('side_l') && names.include?('side_r'), "#{sz.inspect}: 좌·우 측면도 필요"
+  assert L.problems(L.plan(sz)).empty?, "#{sz.inspect}: #{L.problems(L.plan(sz))}"
+end
+puts 'sheet_layout planner choices: OK'
+
+# 사선 입면 쪽: 기본 포함, 끌 수 있음, 입체도 다음
+ep = L.plan([2740, 600, 2300])
+assert ep[:pages].map { |pg| pg[:id] }.first(2) == %w[iso elev], '사선 입면은 입체도 다음 쪽'
+assert L.plan([2740, 600, 2300], 'pages' => %w[iso front side])[:pages].none? { |pg| pg[:id] == 'elev' }, '사선 입면 끄기'
+assert L.plan([600, 550, 720])[:pages].find { |pg| pg[:id] == 'elev' }[:scale] <= 10, '작은 가구 사선 입면 배율'
+puts 'sheet_layout elev OK'

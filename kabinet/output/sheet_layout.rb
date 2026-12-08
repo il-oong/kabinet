@@ -30,8 +30,12 @@ module Kabinet
         'front'  => { l: 10.0, r: 20.0, t: 34.0, b: 6.0 },
         'top'    => { l: 10.0, r: 20.0, t: 18.0, b: 6.0 },
         'side_r' => { l: 6.0, r: 20.0, t: 18.0, b: 6.0 },
-        'side_l' => { l: 20.0, r: 6.0, t: 18.0, b: 6.0 }
+        'side_l' => { l: 20.0, r: 6.0, t: 18.0, b: 6.0 },
+        'elev'   => { l: 10.0, r: 26.0, t: 30.0, b: 6.0 }
       }.freeze
+      # 사선 입면(캐비닛 투영): 가로·세로는 실제 치수, 깊이는 오른쪽 위로 비스듬히 줄여 그린다.
+      OBL_X = 0.45
+      OBL_Y = 0.3
       # 장(유닛) 세부 도면 뷰: 정면(도어 닫힘) / 정면 내부(도어 제거) / 평면 / 측면 단면(우측 측판 제거)
       MARGINS_UNIT = {
         'u_front' => { l: 10.0, r: 20.0, t: 28.0, b: 6.0 },
@@ -41,7 +45,7 @@ module Kabinet
       }.freeze
       AXES = { 'front' => [0, 2], 'top' => [0, 1], 'side_r' => [1, 2], 'side_l' => [1, 2],
                'u_front' => [0, 2], 'u_inner' => [0, 2], 'u_top' => [0, 1], 'u_section' => [1, 2] }.freeze
-      LABELS = { 'front' => 'FRONT VIEW 정면도', 'top' => 'TOP VIEW 평면도',
+      LABELS = { 'elev' => 'ELEVATION 사선 입면', 'front' => 'FRONT VIEW 정면도', 'top' => 'TOP VIEW 평면도',
                  'side_r' => 'RIGHT SIDE VIEW 우측면도', 'side_l' => 'LEFT SIDE VIEW 좌측면도',
                  'u_front' => 'FRONT VIEW 정면도(도어 닫힘)', 'u_inner' => 'FRONT VIEW 내부(도어 제거)',
                  'u_top' => 'TOP VIEW 평면도', 'u_section' => 'SECTION 측면 단면' }.freeze
@@ -57,6 +61,7 @@ module Kabinet
         case name
         when 'front', 'u_front', 'u_inner' then [w, h]
         when 'top', 'u_top' then [w, d]
+        when 'elev' then [w + d * OBL_X, h + d * OBL_Y]
         else [d, h]
         end
       end
@@ -155,16 +160,16 @@ module Kabinet
       end
 
       # 정면+평면 쪽(들) — 구간 분할 포함. 반환: 쪽 배열
-      def front_pages(size)
+      def front_pages(size, columns = front_top_columns([]), title = '정면도·평면도')
         w, = size
         best = nil
         (1..MAX_WINDOWS).each do |n|
           wins = window_ranges(w, n)
-          fits = wins.map { |win| fit_columns(front_top_columns([]), { 'front' => win, 'top' => win }, size) }
+          fits = wins.map { |win| fit_columns(columns, { 'front' => win, 'top' => win }, size) }
           next if fits.any?(&:nil?)
           # 모든 구간이 같은 배율: 가장 작은 배율(큰 분모)로 통일
           den = fits.map { |f| f[:den] }.max
-          arrs = wins.map { |win| arrange(front_top_columns([]), { 'front' => win, 'top' => win }, size, den) }
+          arrs = wins.map { |win| arrange(columns, { 'front' => win, 'top' => win }, size, den) }
           best = { n: n, wins: wins, den: den, arrs: arrs }
           break if den <= SPLIT_DEN
         end
@@ -172,7 +177,7 @@ module Kabinet
         best[:arrs].each_with_index.map do |arr, i|
           suffix = best[:n] > 1 ? " (#{i + 1}/#{best[:n]})" : ''
           extra = best[:n] > 1 ? { window: best[:wins][i] } : {}
-          view_page('front', "정면도·평면도#{suffix}", arr.merge(den: best[:den]), extra)
+          view_page('front', "#{title}#{suffix}", arr.merge(den: best[:den]), extra)
         end
       end
 
@@ -255,31 +260,63 @@ module Kabinet
         lines
       end
 
-      # size = [w, d, h] (mm). opts: 'pages' => %w[iso front side] (기본 모두)
+      # 정면·평면·좌/우 측면(뒷면 없음)을 쪽에 나누는 안을 비교한다.
+      #   A 한 쪽에 모두 / B 정면 단독 + 평면·측면 / C 정면·평면 + 측면(좌우)
+      # 쪽 수가 적고 배율이 크도록(빈 공간이 줄도록) 고른다.
+      def front_side_pages(size)
+        cands = []
+        all = fit_columns(front_top_columns(%w[side_l side_r]), {}, size)
+        cands << { pages: [view_page('combo', '정면도·평면도·측면도', all)], den: all[:den] } if all
+        begin
+          fronts = front_pages(size, [['front']], '정면도')
+          rest = fit_columns([['side_l'], ['top'], ['side_r']], {}, size)
+          if rest
+            pg = fronts + [view_page('side', '평면도·좌·우 측면도', rest)]
+            cands << { pages: pg, den: pg.map { |x| x[:scale] }.max }
+          end
+        rescue RuntimeError
+          nil
+        end
+        begin
+          fronts = front_pages(size)
+          sides = fit_columns([['side_l'], ['side_r']], {}, size)
+          if sides
+            pg = fronts + [view_page('side', '좌·우 측면도', sides)]
+            cands << { pages: pg, den: pg.map { |x| x[:scale] }.max }
+          end
+        rescue RuntimeError
+          nil
+        end
+        raise '가구가 너무 커서 쪽에 배치할 수 없습니다.' if cands.empty?
+        # 쪽 수가 가장 적은 안을 기본으로 하되, 배율이 표준 두 단계쯤(70% 이하) 커지는 안이 있으면 그것을 고른다.
+        base = cands.min_by { |c| [c[:pages].length, c[:den]] }
+        best = cands.min_by { |c| [c[:den], c[:pages].length] }
+        pick = best[:den] <= base[:den] * 0.7 ? best : base
+        pick[:pages]
+      end
+
+      # size = [w, d, h] (mm). opts: 'pages' => %w[iso elev front side] (기본 모두)
       def plan(size, opts = {})
         w, d, h = size.map(&:to_f)
         raise '가구 크기가 올바르지 않습니다.' if [w, d, h].any? { |v| v <= 0 }
         size = [w, d, h]
-        want = (opts['pages'] || opts[:pages] || %w[iso front side]).map(&:to_s)
+        want = (opts['pages'] || opts[:pages] || %w[iso elev front side]).map(&:to_s)
         units = opts['units'] || opts[:units]
         pages = []
         pages << iso_page if want.include?('iso')
-        if want.include?('front') || want.include?('side')
-          combo = nil
-          if want.include?('front') && want.include?('side')
-            fit = fit_columns(front_top_columns(%w[side_l side_r]), {}, size)
-            combo = fit if fit && fit[:den] <= COMBO_MAX_DEN
-          end
-          if combo
-            pages << view_page('combo', '정면도·평면도·측면도', combo)
-          else
-            pages.concat(front_pages(size)) if want.include?('front')
-            if want.include?('side')
-              fit = fit_columns([['side_l'], ['side_r']], {}, size)
-              raise '가구가 너무 커서 측면도를 배치할 수 없습니다.' unless fit
-              pages << view_page('side', '좌·우 측면도', fit)
-            end
-          end
+        if want.include?('elev')
+          fit = fit_columns([['elev']], {}, size)
+          raise '가구가 너무 커서 사선 입면을 배치할 수 없습니다.' unless fit
+          pages << view_page('elev', '사선 입면(깊이 축약)', fit)
+        end
+        if want.include?('front') && want.include?('side')
+          pages.concat(front_side_pages(size))
+        elsif want.include?('front')
+          pages.concat(front_pages(size))
+        elsif want.include?('side')
+          fit = fit_columns([['side_l'], ['side_r']], {}, size)
+          raise '가구가 너무 커서 측면도를 배치할 수 없습니다.' unless fit
+          pages << view_page('side', '좌·우 측면도', fit)
         end
         units = opts['units'] || opts[:units]
         pages.concat(unit_pages(units)) if units && !units.empty?
